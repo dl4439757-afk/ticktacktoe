@@ -1,0 +1,233 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Крестики-нолики</title>
+    <style>
+        :root {
+            --bg-color: #f4f4f9;
+            --text-color: #333;
+            --cell-bg: #fff;
+            --win-bg: #90ee90;
+        }
+        body.dark-theme {
+            --bg-color: #1e1e2e;
+            --text-color: #cdd6f4;
+            --cell-bg: #313244;
+            --win-bg: #a6e3a1;
+        }
+        body {
+            font-family: Arial, sans-serif;
+            background: var(--bg-color);
+            color: var(--text-color);
+            display: flex;
+            justify-content: center;
+            align-items: center;
+            min-height: 100vh;
+            margin: 0;
+            transition: background 0.3s;
+        }
+        .game {
+            text-align: center;
+            background: var(--cell-bg);
+            padding: 20px;
+            border-radius: 12px;
+            box-shadow: 0 4px 15px rgba(0,0,0,0.1);
+        }
+        #board {
+            display: grid;
+            grid-template-columns: repeat(3, 100px);
+            gap: 10px;
+            margin: 20px auto;
+        }
+        .cell {
+            width: 100px;
+            height: 100px;
+            background: var(--cell-bg);
+            border: 2px solid #ccc;
+            font-size: 40px;
+            font-weight: bold;
+            display: flex;
+            justify-content: center;
+            align-items: center;
+            cursor: pointer;
+            user-select: none;
+            transition: background 0.2s;
+        }
+        .cell.win { background: var(--win-bg); }
+        .cell:hover:not(.disabled) { background: #e0e0e0; }
+        #status { font-size: 20px; margin-bottom: 10px; }
+        button {
+            padding: 10px 20px;
+            font-size: 16px;
+            cursor: pointer;
+            border: none;
+            border-radius: 5px;
+            background: #4a90e2;
+            color: white;
+        }
+        .score { margin-top: 10px; font-weight: bold; }
+        .theme-btn { margin-top: 10px; background: #555; }
+    </style>
+</head>
+<body>
+<div class="game">
+    <div id="status">Ход: X</div>
+    <div id="score" class="score">Счёт: X - 0 | O - 0</div>
+    <div id="board"></div>
+    <button id="restart">Новая игра</button>
+    <br>
+    <button id="theme-toggle" class="theme-btn">Сменить тему</button>
+</div>
+
+<script>
+    const statusDiv = document.getElementById('status');
+    const scoreDiv = document.getElementById('score');
+    const boardDiv = document.getElementById('board');
+    const restartBtn = document.getElementById('restart');
+    const themeBtn = document.getElementById('theme-toggle');
+
+    let board = ['', '', '', '', '', '', '', '', ''];
+    let currentPlayer = 'X';
+    let gameActive = true;
+    let wins = { X: 0, O: 0 };
+
+    const winPatterns = [
+        [0,1,2],[3,4,5],[6,7,8], // строки
+        [0,3,6],[1,4,7],[2,5,8], // столбцы
+        [0,4,8],[2,4,6]          // диагонали
+    ];
+
+    // Загрузка из localStorage
+    function loadState() {
+        const savedBoard = localStorage.getItem('ttt_board');
+        const savedPlayer = localStorage.getItem('ttt_player');
+        const savedActive = localStorage.getItem('ttt_active');
+        const savedWins = localStorage.getItem('ttt_wins');
+
+        if (savedWins) wins = JSON.parse(savedWins);
+        if (savedBoard && savedActive === 'true') {
+            board = JSON.parse(savedBoard);
+            currentPlayer = savedPlayer;
+            gameActive = true;
+        }
+        updateScore();
+    }
+
+    function saveState() {
+        localStorage.setItem('ttt_board', JSON.stringify(board));
+        localStorage.setItem('ttt_player', currentPlayer);
+        localStorage.setItem('ttt_active', gameActive);
+        localStorage.setItem('ttt_wins', JSON.stringify(wins));
+    }
+
+    function updateScore() {
+        scoreDiv.textContent = `Счёт: X - ${wins.X} | O - ${wins.O}`;
+    }
+
+    // Звук (уведомление)
+    function playSound(type) {
+        try {
+            const audioCtx = new (window.AudioContext || window.webkitAudioContext)();
+            const osc = audioCtx.createOscillator();
+            osc.type = 'sine';
+            osc.frequency.setValueAtTime(type === 'win' ? 600 : 400, audioCtx.currentTime);
+            osc.connect(audioCtx.destination);
+            osc.start();
+            osc.stop(audioCtx.currentTime + 0.1);
+        } catch(e) {}
+    }
+
+    function createBoard() {
+        boardDiv.innerHTML = '';
+        board.forEach((cell, i) => {
+            const div = document.createElement('div');
+            div.classList.add('cell');
+            if (!gameActive || cell !== '') div.classList.add('disabled');
+            div.textContent = cell;
+            div.addEventListener('click', () => handleMove(i));
+            boardDiv.appendChild(div);
+        });
+    }
+
+    function handleMove(index) {
+        if (!gameActive || board[index] !== '') return;
+
+        board[index] = currentPlayer;
+        playSound('move');
+        saveState();
+
+        if (checkWinner(currentPlayer)) {
+            statusDiv.textContent = `Победитель: ${currentPlayer}!`;
+            wins[currentPlayer]++;
+            gameActive = false;
+            playSound('win');
+            updateScore();
+            saveState();
+            createBoard();
+            return;
+        }
+
+        if (board.every(c => c !== '')) {
+            statusDiv.textContent = 'Ничья!';
+            gameActive = false;
+            playSound('win');
+            saveState();
+            createBoard();
+            return;
+        }
+
+        currentPlayer = currentPlayer === 'X' ? 'O' : 'X';
+        statusDiv.textContent = `Ход: ${currentPlayer}`;
+        saveState();
+        createBoard();
+    }
+
+    function checkWinner(player) {
+        for (let pattern of winPatterns) {
+            const [a, b, c] = pattern;
+            if (board[a] === player && board[b] === player && board[c] === player) {
+                // Подсветка выигрышной линии
+                const cells = document.querySelectorAll('.cell');
+                setTimeout(() => {
+                    pattern.forEach(idx => cells[idx].classList.add('win'));
+                }, 10);
+                return true;
+            }
+        }
+        return false;
+    }
+
+    function resetGame() {
+        board = ['', '', '', '', '', '', '', '', ''];
+        currentPlayer = 'X';
+        gameActive = true;
+        statusDiv.textContent = 'Ход: X';
+        saveState();
+        createBoard();
+    }
+
+    restartBtn.addEventListener('click', resetGame);
+
+    themeBtn.addEventListener('click', () => {
+        document.body.classList.toggle('dark-theme');
+        localStorage.setItem('ttt_theme', document.body.classList.contains('dark-theme') ? 'dark' : 'light');
+    });
+
+    // Инициализация
+    if (localStorage.getItem('ttt_theme') === 'dark') {
+        document.body.classList.add('dark-theme');
+    }
+    loadState();
+    createBoard();
+
+    // Восстановление статуса
+    if (!gameActive) {
+        statusDiv.textContent = 'Игра завершена. Нажмите «Новая игра»';
+    } else {
+        statusDiv.textContent = `Ход: ${currentPlayer}`;
+    }
+</script>
+</body>
+</html>
